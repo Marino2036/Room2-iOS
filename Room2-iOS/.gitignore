@@ -1,0 +1,5 @@
+.DS_Store
+DerivedData/
+*.xcarchive
+*.ipa
+Room2.xcodeproj/

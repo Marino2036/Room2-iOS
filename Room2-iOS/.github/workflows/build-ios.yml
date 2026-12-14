@@ -1,0 +1,34 @@
+name: Compilar Room2 iOS
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compilar:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Preparar Xcode
+        run: |
+          xcodebuild -version
+          brew install xcodegen
+          xcodegen generate
+      - name: Compilar y archivar sin firma
+        run: |
+          set -o pipefail
+          mkdir -p evidencia
+          xcodebuild -project Room2.xcodeproj -scheme Room2 -configuration Release -destination 'generic/platform=iOS' -archivePath "$PWD/evidencia/Room2.xcarchive" CODE_SIGNING_ALLOWED=NO archive | tee evidencia/compilacion.log
+      - name: Empaquetar IPA sin firma
+        run: |
+          mkdir -p Payload
+          cp -R evidencia/Room2.xcarchive/Products/Applications/Room2.app Payload/
+          zip -qr evidencia/Room2-sin-firma.ipa Payload
+          unzip -l evidencia/Room2-sin-firma.ipa > evidencia/contenido-ipa.txt
+          shasum -a 256 evidencia/Room2-sin-firma.ipa > evidencia/sha256.txt
+      - name: Guardar evidencias
+        uses: actions/upload-artifact@v4
+        with:
+          name: Room2-iOS-evidencias
+          path: evidencia/
