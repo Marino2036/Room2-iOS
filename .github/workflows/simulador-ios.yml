@@ -1,0 +1,93 @@
+
+name: Capturas Room2 en iPhone
+
+on:
+  workflow_dispatch:
+
+jobs:
+  simulador:
+    runs-on: macos-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Descargar proyecto
+        uses: actions/checkout@v4
+
+      - name: Preparar Xcode
+        run: |
+          xcodebuild -version
+          brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
+          xcodegen generate
+          xcrun simctl list devices available
+
+      - name: Seleccionar simulador iPhone
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          datos = json.load(sys.stdin)
+          for runtime, dispositivos in reversed(list(datos["devices"].items())):
+              if "iOS" in runtime:
+                  for dispositivo in dispositivos:
+                      if dispositivo["name"].startswith("iPhone") and dispositivo.get("isAvailable"):
+                          print(dispositivo["udid"])
+                          sys.exit(0)
+          sys.exit("No se encontro un simulador iPhone disponible")
+          ')
+
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          echo "Simulador seleccionado: $UDID"
+
+      - name: Iniciar iPhone virtual
+        run: |
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+
+      - name: Compilar Room2 para simulador
+        run: |
+          set -o pipefail
+          mkdir -p evidencias-simulador
+
+          xcodebuild \
+            -project Room2.xcodeproj \
+            -scheme Room2 \
+            -configuration Debug \
+            -destination "platform=iOS Simulator,id=$UDID" \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            build | tee evidencias-simulador/compilacion.log
+
+      - name: Instalar aplicacion
+        run: |
+          xcrun simctl install "$UDID" \
+            build/Build/Products/Debug-iphonesimulator/Room2.app
+
+      - name: Ejecutar Room2
+        run: |
+          xcrun simctl status_bar "$UDID" override \
+            --time "9:41" \
+            --dataNetwork wifi \
+            --wifiMode active \
+            --wifiBars 3 \
+            --batteryState unplugged \
+            --batteryLevel 100
+
+          xcrun simctl launch "$UDID" com.marino2036.room2
+          sleep 10
+
+      - name: Capturar pantalla real
+        run: |
+          xcrun simctl io "$UDID" screenshot \
+            evidencias-simulador/01-Room2-iPhone.png
+
+          xcrun simctl list devices \
+            > evidencias-simulador/dispositivos.txt
+
+          xcodebuild -version \
+            > evidencias-simulador/version-xcode.txt
+
+      - name: Guardar capturas y evidencias
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Room2-capturas-iPhone
+          path: evidencias-simulador/
