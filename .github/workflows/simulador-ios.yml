@@ -68,7 +68,7 @@ jobs:
             --dataNetwork wifi \
             --wifiMode active \
             --wifiBars 3 \
-            --batteryState unplugged \
+            --batteryState discharging \
             --batteryLevel 100
 
           xcrun simctl launch "$UDID" com.marino2036.room2
